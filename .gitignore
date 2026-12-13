@@ -1,3 +1,9 @@
 KP
-*.out
 *.exe
+*.out
+*.o
+.DS_Store
+.vscode/
+.idea/
+build/
+*.swp
