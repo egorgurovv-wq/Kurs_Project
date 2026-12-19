@@ -1,101 +1,64 @@
 #include <stdio.h>
-#include <math.h>
 #include <locale.h>
-
-#define K 2
-#define N 5
-
-typedef struct {
-    int time;
-    int type;
-    float value;
-    int count;
-    int duration;
-} Incident;
-
-typedef struct {
-    float q;
-    int err;
-} Qres_t;
-
-typedef struct {
-    float q;
-    int status;
-    int trend;
-    int err;
-} Compres_t;
-
-typedef struct {
-    int time;
-    Compres_t iop;
-    Compres_t srv;
-    Compres_t ram;
-    int incident;
-    Incident inc;
-} Oneres_t;
-
-int is_finite_f(float x);                                                       /* Проверка числа на NaN и inf */
-Qres_t calc_Q(float n, float p);                                                /* Вычисление Q и поиск ошибок */
-int check_Q(float q, float l);                                                  /* Проверка условия |Q| > L */
-int get_trend(float q, int err);                                                /* Определение тренда компонента */
-int check_incident(int iop_trend, int srv_trend, int ram_trend);                /* Проверка возникновения инцидента */
-Compres_t analyze_component(float cur, float prev, float l);                    /* Расчёт Q, состояния и тренда компонента */
-Oneres_t analyze_one(float iop[], float srv[], float ram[], int i, int k, float l); /* Анализ одного отсчёта */
-void analyze_all(float iop[], float srv[], float ram[], int n, int k, float l, Oneres_t results[]); /* Расчёт всех отсчётов */
-void load_test_data(float iop[], float srv[], float ram[]);                     /* Загрузка контрольных данных */
-void print_component_result(const char name[], float q, int status, int trend, int err); /* Вывод результата компонента */
-void print_report(Oneres_t results[], int n, int k);                            /* Вывод полного отчёта */
-void print_incidents(Oneres_t results[], int n, int k);                         /* Вывод списка инцидентов */
+#include "KP.h"
 
 int main(void) {
-    float l = 2.0f;
     float iop[N], srv[N], ram[N];
-    int choice = -1;
+    int times[N];
+    Oneres_t res[N];
     int k = K;
-    int ch;
-    Oneres_t results[N];
+    int n, choice;
 
-    if (setlocale(LC_ALL, "RUS") == NULL) {
-        setlocale(LC_ALL, "");
+    setlocale(LC_ALL, "RUS");
+    setlocale(LC_NUMERIC, "C");
+
+    n = read_file("data.txt", iop, srv, ram, times, N);
+    if (n < 0) {
+        if (n == -1) {
+            printf("Ошибка: не удалось открыть data.txt\n");
+        } else if (n == -2) {
+            printf("Ошибка: файл пуст\n");
+        } else if (n == -3) {
+            printf("Ошибка: некорректная запись в файле\n");
+        } else if (n == -4) {
+            printf("Ошибка: неизвестный компонент\n");
+        } else if (n == -5) {
+            printf("Ошибка: слишком много отсчетов (максимум %d)\n", N);
+        } else if (n == -6) {
+            printf("Ошибка: неполный набор компонентов\n");
+        }
+        return 1;
     }
 
-    load_test_data(iop, srv, ram);
-    analyze_all(iop, srv, ram, N, k, l, results);
+    analyze_all(iop, srv, ram, times, n, k, L, res);
 
-    printf("Программа контроля облачной инфраструктуры.\n");
-    printf("Рассчитывает относительное изменение показателей IOP, SRV, RAM,\n");
-    printf("определяет их состояние и выявляет инциденты.\n\n");
+    printf("Контроль облачной инфраструктуры (IOP, SRV, RAM)\n\n");
 
     do {
-        printf("=== Меню режима работы ===\n");
-        printf("1 - Полный отчет (все отсчеты и компоненты)\n");
+        printf("1 - Полный отчет\n");
         printf("2 - Только инциденты\n");
+        printf("3 - Статистика\n");
         printf("0 - Выход\n");
         printf("Выберите режим: ");
-
         if (scanf("%d", &choice) != 1) {
-            while ((ch = getchar()) != '\n' && ch != EOF) {
-            }
-            choice = -1;
-            printf("Ошибка ввода. Введите число 1, 2 или 0.\n\n");
-            continue;
+            break;
         }
 
         switch (choice) {
             case 1:
-                print_report(results, N, k);
+                print_report(res, n, k);
                 break;
-
             case 2:
-                print_incidents(results, N, k);
+                print_incidents(res, n, k);
                 break;
-
+            case 3:
+                print_stats(iop, srv, ram, n);
+                break;
             case 0:
-                printf("Выход из программы.\n");
+                printf("Выход.\n");
                 break;
-
             default:
-                printf("Неизвестный пункт меню. Выберите 1, 2 или 0.\n\n");
+                printf("Нет такого пункта.\n\n");
                 break;
         }
     } while (choice != 0);
@@ -103,130 +66,9 @@ int main(void) {
     return 0;
 }
 
-int is_finite_f(float x) {
-    return (x == x) && ((x - x) == 0.0f);
-}
-
-void load_test_data(float iop[], float srv[], float ram[]) {
-    int i;
-    float temp_iop[N] = {43.7f, 44.2f, 44.7f, 50.6f, 51.1f};
-    float temp_srv[N] = {53.8f, 57.2f, 55.2f, 53.2f, 51.2f};
-    float temp_ram[N] = {32.0f, 31.3f, 30.6f, 35.2f, 34.5f};
-
-    for (i = 0; i < N; i++) {
-        iop[i] = temp_iop[i];
-        srv[i] = temp_srv[i];
-        ram[i] = temp_ram[i];
-    }
-}
-
-Qres_t calc_Q(float n, float p) {
-    Qres_t res = {0.0f, 0};
-
-    if (!is_finite_f(n) || !is_finite_f(p)) {
-        res.err = 2;
-    } else if (p == 0.0f) {
-        res.err = 1;
-    } else {
-        res.q = (n - p) / p;
-        if (!is_finite_f(res.q)) {
-            res.q = 0.0f;
-            res.err = 2;
-        }
-    }
-
-    return res;
-}
-
-int check_Q(float q, float l) {
-    return fabsf(q) > l;
-}
-
-int get_trend(float q, int err) {
-    if (err != 0) {
-        return 0;
-    }
-    if (q > 0.0f) {
-        return 1;
-    } else if (q < 0.0f) {
-        return -1;
-    } else {
-        return 0;
-    }
-}
-
-int check_incident(int iop_trend, int srv_trend, int ram_trend) {
-    int q_up;
-    int q_fall;
-
-    q_up = (iop_trend == 1) || (srv_trend == 1) || (ram_trend == 1);
-    q_fall = (iop_trend == -1) || (srv_trend == -1) || (ram_trend == -1);
-
-    return q_up && q_fall;
-}
-
-Compres_t analyze_component(float cur, float prev, float l) {
-    Compres_t comp;
-    Qres_t res;
-
-    res = calc_Q(cur, prev);
-    comp.q = res.q;
-    comp.err = res.err;
-    comp.status = (comp.err == 0) ? check_Q(comp.q, l) : 0;
-    comp.trend = get_trend(comp.q, comp.err);
-
-    return comp;
-}
-
-Oneres_t analyze_one(float iop[], float srv[], float ram[], int i, int k, float l) {
-    Oneres_t one;
-
-    one.time = i + 1;
-    one.iop = analyze_component(iop[i], iop[i - k], l);
-    one.srv = analyze_component(srv[i], srv[i - k], l);
-    one.ram = analyze_component(ram[i], ram[i - k], l);
-    one.incident = check_incident(one.iop.trend, one.srv.trend, one.ram.trend);
-
-    one.inc.time = one.time;
-    one.inc.type = one.incident ? 1 : 0;
-    one.inc.value = one.incident ? fabsf(one.iop.q) : 0.0f;
-    one.inc.count = 3;
-    one.inc.duration = 1;
-
-    return one;
-}
-
-void analyze_all(float iop[], float srv[], float ram[], int n, int k, float l, Oneres_t results[]) {
-    int i;
-
-    for (i = 0; i < n; i++) {
-        if (i < k) {
-            results[i].time = i + 1;
-            results[i].iop.q = 0.0f;
-            results[i].iop.status = 0;
-            results[i].iop.trend = 0;
-            results[i].iop.err = 0;
-            results[i].srv = results[i].iop;
-            results[i].ram = results[i].iop;
-            results[i].incident = 0;
-            results[i].inc.time = i + 1;
-            results[i].inc.type = 0;
-            results[i].inc.value = 0.0f;
-            results[i].inc.count = 0;
-            results[i].inc.duration = 0;
-        } else {
-            results[i] = analyze_one(iop, srv, ram, i, k, l);
-        }
-    }
-}
-
-void print_component_result(const char name[], float q, int status, int trend, int err) {
+void print_comp(const char name[], float q, int status, int trend, int err) {
     if (err == 1) {
         printf("%s: Ошибка вычисления (деление на ноль!)\n", name);
-        return;
-    }
-    if (err != 0) {
-        printf("%s: Ошибка вычисления (недопустимое значение!)\n", name);
         return;
     }
 
@@ -246,44 +88,90 @@ void print_component_result(const char name[], float q, int status, int trend, i
     }
 }
 
-void print_report(Oneres_t results[], int n, int k) {
+void print_report(Oneres_t res[], int n, int k) {
     int i;
-    int time;
-    Incident inc;
 
-    printf("\n=== Полный отчет ===\n");
     for (i = 0; i < n; i++) {
-        time = results[i].time;
         if (i < k) {
-            printf("Для времени %dс нет данных для сравнения.\n", time);
+            printf("Для времени %d нет данных для сравнения\n", res[i].time);
         } else {
-            printf("\nДля времени %dс сравнение с %dс:\n", time, time - k);
-            print_component_result("IOP", results[i].iop.q, results[i].iop.status, results[i].iop.trend, results[i].iop.err);
-            print_component_result("SRV", results[i].srv.q, results[i].srv.status, results[i].srv.trend, results[i].srv.err);
-            print_component_result("RAM", results[i].ram.q, results[i].ram.status, results[i].ram.trend, results[i].ram.err);
-            if (results[i].incident) {
-                inc = results[i].inc;
-                printf("Обнаружен инцидент! (время: %dс, тип: %d)\n", inc.time, inc.type);
+            printf("Для времени %d сравнение с %d\n", res[i].time, res[i - k].time);
+            print_comp("IOP", res[i].iop.q, res[i].iop.status, res[i].iop.trend, res[i].iop.err);
+            print_comp("SRV", res[i].srv.q, res[i].srv.status, res[i].srv.trend, res[i].srv.err);
+            print_comp("RAM", res[i].ram.q, res[i].ram.status, res[i].ram.trend, res[i].ram.err);
+            if (res[i].incident) {
+                printf("Обнаружен инцидент! (Время %d, тип: %d)\n\n", res[i].inc.time, res[i].inc.type);
             } else {
-                printf("Инцидентов не обнаружено.\n");
+                printf("Инцидентов не обнаружено\n\n");
             }
         }
     }
-    printf("\n");
 }
 
-void print_incidents(Oneres_t results[], int n, int k) {
-    int i;
-    int inc_count = 0;
-    Incident inc;
+void print_incidents(Oneres_t res[], int n, int k) {
+    int i, cnt = 0;
 
-    printf("\n=== Инциденты ===\n");
+    printf("\nИнциденты:\n");
     for (i = k; i < n; i++) {
-        if (results[i].incident) {
-            inc = results[i].inc;
-            inc_count++;
-            printf("Обнаружен инцидент! (время: %dс, тип: %d)\n", inc.time, inc.type);
+        if (res[i].incident) {
+            cnt++;
+            printf("Время %d, тип: %d\n", res[i].inc.time, res[i].inc.type);
         }
     }
-    printf("Всего инцидентов: %d\n\n", inc_count);
+    printf("Всего инцидентов: %d\n\n", cnt);
+}
+
+void print_parts(const char name[], const float a[], int n) {
+    int half = n / 2;
+    float m1, m2;
+
+    if (n < 2) {
+        printf("%s: мало данных\n", name);
+        return;
+    }
+    m1 = calc_mean(a, half);
+    m2 = calc_mean(a + half, n - half);
+    printf("%s: 1-я пол. = %.2f | 2-я пол. = %.2f | сдвиг = %+.2f\n",
+           name, m1, m2, m2 - m1);
+}
+
+void print_stats(const float iop[], const float srv[], const float ram[], int n) {
+    const char *names[3] = {"IOP", "SRV", "RAM"};
+    float means[3], cvs[3];
+    int i, top_m = 0, top_cv = 0;
+
+    printf("\nСтатистика:\n");
+    printf("IOP: ср=%.2f min=%.2f max=%.2f размах=%.2f CV=%.3f\n",
+           calc_mean(iop, n), calc_min(iop, n), calc_max(iop, n), calc_range(iop, n), calc_cv(iop, n));
+    printf("SRV: ср=%.2f min=%.2f max=%.2f размах=%.2f CV=%.3f\n",
+           calc_mean(srv, n), calc_min(srv, n), calc_max(srv, n), calc_range(srv, n), calc_cv(srv, n));
+    printf("RAM: ср=%.2f min=%.2f max=%.2f размах=%.2f CV=%.3f\n",
+           calc_mean(ram, n), calc_min(ram, n), calc_max(ram, n), calc_range(ram, n), calc_cv(ram, n));
+
+    printf("\nПоловины интервала:\n");
+    print_parts("IOP", iop, n);
+    print_parts("SRV", srv, n);
+    print_parts("RAM", ram, n);
+
+    if (n > 0) {
+        means[0] = calc_mean(iop, n);
+        means[1] = calc_mean(srv, n);
+        means[2] = calc_mean(ram, n);
+
+        cvs[0] = calc_cv(iop, n);
+        cvs[1] = calc_cv(srv, n);
+        cvs[2] = calc_cv(ram, n);
+
+        for (i = 1; i < 3; i++) {
+            if (means[i] > means[top_m]) {
+                top_m = i;
+            }
+            if (cvs[i] > cvs[top_cv]) {
+                top_cv = i;
+            }
+        }
+        printf("\nСравнение компонентов:\n");
+        printf("Макс. среднее: %s (%.2f)\n", names[top_m], means[top_m]);
+        printf("Макс. разброс (CV): %s (%.1f%%)\n\n", names[top_cv], cvs[top_cv] * 100.0f);
+    }
 }
