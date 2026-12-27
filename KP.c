@@ -88,7 +88,7 @@ void print_comp(const char name[], float q, int status, int trend, int err) {
     }
 }
 
-void print_report(Oneres_t res[], int n, int k) {
+void print_report(const Oneres_t res[], int n, int k) {
     int i;
 
     for (i = 0; i < n; i++) {
@@ -108,7 +108,7 @@ void print_report(Oneres_t res[], int n, int k) {
     }
 }
 
-void print_incidents(Oneres_t res[], int n, int k) {
+void print_incidents(const Oneres_t res[], int n, int k) {
     int i, cnt = 0;
 
     printf("\nИнциденты:\n");

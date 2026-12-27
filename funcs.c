@@ -18,7 +18,7 @@ int read_file(const char fname[], float iop[], float srv[], float ram[], int tim
     float val;
     int t;
     char name[32];
-    int counts[N];
+    int counts[N]; // размер N, ниже проверяется max_n <= N
     int n = 0;
     int idx, i, rc;
 
@@ -142,9 +142,10 @@ Oneres_t empty_res(int time) {
     return res;
 }
 
-Oneres_t analyze_one(float iop[], float srv[], float ram[], int i, int t, int k, float l) {
+Oneres_t analyze_one(const float iop[], const float srv[], const float ram[], int i, int t, int k, float l) {
     Oneres_t one;
     float max_q;
+    int active = 0;
 
     one.time = t;
     one.iop = calc_comp(iop[i], iop[i - k], l);
@@ -160,20 +161,32 @@ Oneres_t analyze_one(float iop[], float srv[], float ram[], int i, int t, int k,
         max_q = fabsf(one.ram.q);
     }
 
+    if (one.iop.trend != 0) {
+        active++;
+    }
+    if (one.srv.trend != 0) {
+        active++;
+    }
+    if (one.ram.trend != 0) {
+        active++;
+    }
+
     one.inc.time = t;
     if (one.incident) {
         one.inc.type = 1;
         one.inc.value = max_q;
+        one.inc.count = active;
+        one.inc.duration = 1;
     } else {
         one.inc.type = 0;
         one.inc.value = 0.0f;
+        one.inc.count = 0;
+        one.inc.duration = 0;
     }
-    one.inc.count = 3;
-    one.inc.duration = 1;
     return one;
 }
 
-void analyze_all(float iop[], float srv[], float ram[], const int times[], int n, int k, float l, Oneres_t res[]) {
+void analyze_all(const float iop[], const float srv[], const float ram[], const int times[], int n, int k, float l, Oneres_t res[]) {
     int i;
 
     for (i = 0; i < n; i++) {
@@ -181,6 +194,9 @@ void analyze_all(float iop[], float srv[], float ram[], const int times[], int n
             res[i] = empty_res(times[i]);
         } else {
             res[i] = analyze_one(iop, srv, ram, i, times[i], k, l);
+            if (res[i].incident && i > k && res[i - 1].incident) {
+                res[i].inc.duration = res[i - 1].inc.duration + 1;
+            }
         }
     }
 }
