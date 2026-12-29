@@ -18,7 +18,7 @@ int read_file(const char fname[], float iop[], float srv[], float ram[], int tim
     float val;
     int t;
     char name[32];
-    int counts[N]; // размер N, ниже проверяется max_n <= N
+    int has_iop[N], has_srv[N], has_ram[N];
     int n = 0;
     int idx, i, rc;
 
@@ -40,21 +40,36 @@ int read_file(const char fname[], float iop[], float srv[], float ram[], int tim
             }
             idx = n;
             times[idx] = t;
-            counts[idx] = 0;
+            has_iop[idx] = 0;
+            has_srv[idx] = 0;
+            has_ram[idx] = 0;
             n++;
         }
-
-        if (strcmp(name, "IOP") == 0) {
+                if (strcmp(name, "IOP") == 0) {
+            if (has_iop[idx]) {
+                fclose(fp);
+                return -7;
+            }
             iop[idx] = val;
+            has_iop[idx] = 1;
         } else if (strcmp(name, "SRV") == 0) {
+            if (has_srv[idx]) {
+                fclose(fp);
+                return -7;
+            }
             srv[idx] = val;
+            has_srv[idx] = 1;
         } else if (strcmp(name, "RAM") == 0) {
+            if (has_ram[idx]) {
+                fclose(fp);
+                return -7;
+            }
             ram[idx] = val;
+            has_ram[idx] = 1;
         } else {
             fclose(fp);
             return -4;
         }
-        counts[idx]++;
     }
 
     if (rc != EOF) {
@@ -68,7 +83,7 @@ int read_file(const char fname[], float iop[], float srv[], float ram[], int tim
     }
 
     for (i = 0; i < n; i++) {
-        if (counts[i] != 3) {
+        if (!has_iop[i] || !has_srv[i] || !has_ram[i]) {
             return -6;
         }
     }
